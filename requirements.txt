@@ -1,0 +1,6 @@
+flask
+groq
+python-dotenv
+mysql-connector-python
+opencv-contrib-python
+numpy

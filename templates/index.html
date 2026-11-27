@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice-to-SQL Analytics</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans p-6">
+    <div class="max-w-4xl mx-auto space-y-6">
+        
+        <!-- Header -->
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+            <div>
+                <h1 class="text-2xl font-bold text-indigo-400">Voice-to-SQL Assistant</h1>
+                <p class="text-sm text-slate-400">Bolke ya type karke MySQL database query karo</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-2">
+                    <label for="dbSelect" class="text-xs text-slate-400 uppercase tracking-wider">DB:</label>
+                    <select id="dbSelect" class="bg-slate-900 text-emerald-400 text-sm px-3 py-1.5 rounded-lg border border-emerald-500/30 focus:outline-none focus:border-emerald-400">
+                        <option value="">Loading...</option>
+                    </select>
+                </div>
+                <button id="adminBtn" class="text-xs font-medium px-3 py-2 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition">
+                    🔒 Admin Login
+                </button>
+            </div>
+        </div>
+
+        <!-- Admin Active Banner -->
+        <div id="adminBanner" class="hidden flex items-center justify-between bg-emerald-950/40 border border-emerald-500/40 rounded-xl px-4 py-2.5 text-sm text-emerald-300">
+            <span>🛡️ <strong>Admin Mode Active:</strong> Full database access unlocked (Create, Modify, Delete allowed).</span>
+            <button id="logoutBtn" class="text-xs px-3 py-1 rounded-lg bg-rose-600/80 hover:bg-rose-500 text-white transition">
+                Logout
+            </button>
+        </div>
+
+        <!-- Tables List -->
+        <div id="tablesBox" class="hidden bg-slate-900/60 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center gap-2">
+            <span class="text-xs uppercase tracking-wider text-slate-400 mr-1">Tables:</span>
+            <div id="tablesList" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Input Box + Mic Button -->
+        <div class="flex gap-3">
+            <input id="questionInput" type="text" 
+                placeholder="Jaise: City wise total sales dikhao..." 
+                class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-slate-100 focus:outline-none focus:border-indigo-500"
+            />
+            <button id="askBtn" class="bg-indigo-600 hover:bg-indigo-500 px-5 py-3 rounded-xl font-medium transition">
+                Ask
+            </button>
+            <button id="micBtn" class="bg-rose-600 hover:bg-rose-500 px-5 py-3 rounded-xl font-medium transition flex items-center gap-2">
+                🎤 <span id="micText">Speak</span>
+            </button>
+        </div>
+
+        <!-- Status / Error -->
+        <div id="statusBox" class="hidden text-sm px-4 py-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-300"></div>
+
+        <!-- AI Chat Reply -->
+        <div id="chatBox" class="hidden bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-4 space-y-1">
+            <div class="text-xs uppercase tracking-wider text-indigo-400">Assistant Reply</div>
+            <p id="chatMessage" class="text-sm text-slate-200 leading-relaxed"></p>
+        </div>
+
+        <!-- Generated SQL -->
+        <div id="sqlBox" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-2">
+            <div class="text-xs uppercase tracking-wider text-slate-400">Generated SQL</div>
+            <pre id="sqlCode" class="text-sm text-emerald-400 overflow-x-auto font-mono"></pre>
+        </div>
+
+        <!-- Auto Chart -->
+        <div id="chartBox" class="hidden bg-slate-900 border border-slate-800 rounded-xl p-4">
+            <canvas id="resultChart" height="100"></canvas>
+        </div>
+
+        <!-- Results Table -->
+        <div id="tableBox" class="hidden bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead id="tableHead" class="bg-slate-800/60 text-slate-300 uppercase text-xs"></thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-800"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADMIN MODAL (Triggers Direct Laptop Camera) -->
+    <div id="adminModal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h2 id="modalTitle" class="text-lg font-bold text-amber-400">Admin Verification</h2>
+                <button id="closeModalBtn" class="text-slate-400 hover:text-white text-xl">&times;</button>
+            </div>
+
+            <p id="modalDesc" class="text-xs text-slate-400">Password enter karein, phir aapke laptop ka camera window open hoga face scan ke liye.</p>
+
+            <input id="adminPassword" type="password" placeholder="Enter Admin Password"
+                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-amber-500"
+            />
+
+            <div id="modalStatus" class="hidden text-xs px-3 py-2 rounded-lg"></div>
+
+            <button id="verifyFaceBtn" class="w-full bg-amber-600 hover:bg-amber-500 disabled:opacity-50 py-2.5 rounded-xl font-medium text-sm transition">
+                Open Camera & Verify
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const dbSelect = document.getElementById("dbSelect");
+        const tablesBox = document.getElementById("tablesBox");
+        const tablesList = document.getElementById("tablesList");
+        const questionInput = document.getElementById("questionInput");
+        const askBtn = document.getElementById("askBtn");
+        const micBtn = document.getElementById("micBtn");
+        const micText = document.getElementById("micText");
+        const statusBox = document.getElementById("statusBox");
+        const chatBox = document.getElementById("chatBox");
+        const chatMessage = document.getElementById("chatMessage");
+        const sqlBox = document.getElementById("sqlBox");
+        const sqlCode = document.getElementById("sqlCode");
+        const tableBox = document.getElementById("tableBox");
+        const tableHead = document.getElementById("tableHead");
+        const tableBody = document.getElementById("tableBody");
+        const chartBox = document.getElementById("chartBox");
+
+        const adminBtn = document.getElementById("adminBtn");
+        const adminBanner = document.getElementById("adminBanner");
+        const logoutBtn = document.getElementById("logoutBtn");
+        const adminModal = document.getElementById("adminModal");
+        const closeModalBtn = document.getElementById("closeModalBtn");
+        const modalTitle = document.getElementById("modalTitle");
+        const modalDesc = document.getElementById("modalDesc");
+        const adminPassword = document.getElementById("adminPassword");
+        const modalStatus = document.getElementById("modalStatus");
+        const verifyFaceBtn = document.getElementById("verifyFaceBtn");
+
+        let chartInstance = null;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecording = false;
+        let isAdminRegistered = false;
+        let isAdminLoggedIn = false;
+
+        function showStatus(msg, isError = false) {
+            statusBox.textContent = msg;
+            statusBox.classList.remove("hidden", "text-rose-400", "border-rose-500/40", "text-slate-300");
+            if (isError) statusBox.classList.add("text-rose-400", "border-rose-500/40");
+            else statusBox.classList.add("text-slate-300");
+        }
+
+        function showModalStatus(msg, isError = false) {
+            modalStatus.textContent = msg;
+            modalStatus.classList.remove("hidden", "bg-rose-950/60", "text-rose-300", "border", "border-rose-500/40", "bg-emerald-950/60", "text-emerald-300");
+            if (isError) modalStatus.classList.add("bg-rose-950/60", "text-rose-300", "border", "border-rose-500/40");
+            else modalStatus.classList.add("bg-emerald-950/60", "text-emerald-300");
+        }
+
+        function clearOutputs() {
+            chatBox.classList.add("hidden");
+            sqlBox.classList.add("hidden");
+            tableBox.classList.add("hidden");
+            chartBox.classList.add("hidden");
+        }
+
+        async function checkAdminStatus() {
+            const res = await fetch("/api/admin/status");
+            const data = await res.json();
+            isAdminRegistered = data.registered;
+            isAdminLoggedIn = data.is_admin;
+
+            if (isAdminLoggedIn) {
+                adminBtn.classList.add("hidden");
+                adminBanner.classList.remove("hidden");
+            } else {
+                adminBanner.classList.add("hidden");
+                adminBtn.classList.remove("hidden");
+                adminBtn.textContent = isAdminRegistered ? "🔒 Admin Login" : "🛡️ Register Admin";
+            }
+        }
+
+        adminBtn.addEventListener("click", () => {
+            adminModal.classList.remove("hidden");
+            modalStatus.classList.add("hidden");
+            adminPassword.value = "";
+            verifyFaceBtn.disabled = false;
+
+            if (isAdminRegistered) {
+                modalTitle.textContent = "🔒 Admin Login (Password + Face)";
+                modalDesc.textContent = "Password enter karein, phir laptop ka camera window open hoga face verify karne ke liye.";
+                verifyFaceBtn.textContent = "Open Camera & Login";
+            } else {
+                modalTitle.textContent = "🛡️ First-Time Admin Registration";
+                modalDesc.textContent = "Secret password set karein, phir laptop ka camera window open hoga face register karne ke liye.";
+                verifyFaceBtn.textContent = "Open Camera & Register";
+            }
+        });
+
+        closeModalBtn.addEventListener("click", () => adminModal.classList.add("hidden"));
+
+        verifyFaceBtn.addEventListener("click", async () => {
+            const password = adminPassword.value.trim();
+            if (!password) {
+                showModalStatus("Pehle password enter karein!", true);
+                return;
+            }
+
+            verifyFaceBtn.disabled = true;
+            showModalStatus("Laptop camera open ho raha hai... Taskbar me camera window dekhein aur seedha dekhein.");
+
+            try {
+                const endpoint = isAdminRegistered ? "/api/admin/login" : "/api/admin/register";
+                const res = await fetch(endpoint, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ password })
+                });
+                const data = await res.json();
+
+                if (!res.ok) {
+                    showModalStatus(data.error || "You can't access", true);
+                    verifyFaceBtn.disabled = false;
+                    return;
+                }
+
+                showModalStatus(data.message, false);
+                await checkAdminStatus();
+                setTimeout(() => {
+                    adminModal.classList.add("hidden");
+                    showStatus(data.message);
+                }, 800);
+            } catch (err) {
+                showModalStatus("Error: " + err.message, true);
+                verifyFaceBtn.disabled = false;
+            }
+        });
+
+        logoutBtn.addEventListener("click", async () => {
+            await fetch("/api/admin/logout", { method: "POST" });
+            await checkAdminStatus();
+            showStatus("Admin mode logged out.");
+        });
+
+        async function loadDatabases(keepSelected = false) {
+            const prev = dbSelect.value;
+            try {
+                const res = await fetch("/api/databases");
+                const data = await res.json();
+                dbSelect.innerHTML = `<option value="">-- Database Select Karein --</option>`;
+                data.databases.forEach(db => {
+                    const opt = document.createElement("option");
+                    opt.value = db;
+                    opt.textContent = db;
+                    dbSelect.appendChild(opt);
+                });
+                if (keepSelected && data.databases.includes(prev)) dbSelect.value = prev;
+            } catch (err) {
+                showStatus("Server se connect nahi ho paya.", true);
+            }
+        }
+
+        async function loadTables(dbName) {
+            if (!dbName) { tablesBox.classList.add("hidden"); return; }
+            const res = await fetch(`/api/tables/${encodeURIComponent(dbName)}`);
+            const data = await res.json();
+            tablesList.innerHTML = "";
+            if (data.tables && data.tables.length > 0) {
+                data.tables.forEach(t => {
+                    const badge = document.createElement("span");
+                    badge.className = "text-xs px-2.5 py-1 rounded-md bg-slate-800 text-indigo-300 border border-slate-700 font-mono";
+                    badge.textContent = t;
+                    tablesList.appendChild(badge);
+                });
+            } else {
+                tablesList.innerHTML = `<span class="text-xs text-slate-500">Is database me koi table nahi hai.</span>`;
+            }
+            tablesBox.classList.remove("hidden");
+        }
+
+        dbSelect.addEventListener("change", () => {
+            clearOutputs();
+            statusBox.classList.add("hidden");
+            loadTables(dbSelect.value);
+        });
+
+        function renderResult(data) {
+            clearOutputs();
+            if (data.error) { showStatus("Error: " + data.error, true); return; }
+            questionInput.value = "";
+
+            if (data.type === "chat") {
+                statusBox.classList.add("hidden");
+                chatMessage.textContent = data.message;
+                chatBox.classList.remove("hidden");
+                return;
+            }
+
+            sqlCode.textContent = data.sql;
+            sqlBox.classList.remove("hidden");
+
+            if (data.message) {
+                showStatus(data.message);
+                loadDatabases(true);
+                if (dbSelect.value) loadTables(dbSelect.value);
+                return;
+            }
+
+            showStatus(`Query executed — ${data.rows.length} row(s) found.`);
+            tableHead.innerHTML = `<tr>${data.columns.map(c => `<th class="px-4 py-3">${c}</th>`).join("")}</tr>`;
+            tableBody.innerHTML = data.rows.map(r => 
+                `<tr class="hover:bg-slate-800/40">${r.map(v => `<td class="px-4 py-3">${v}</td>`).join("")}</tr>`
+            ).join("");
+            tableBox.classList.remove("hidden");
+
+            if (data.columns.length >= 2 && data.rows.length > 1 && typeof data.rows[0][1] === "number") {
+                const labels = data.rows.map(r => r[0]);
+                const values = data.rows.map(r => r[1]);
+                if (chartInstance) chartInstance.destroy();
+                chartBox.classList.remove("hidden");
+                chartInstance = new Chart(document.getElementById("resultChart"), {
+                    type: "bar",
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: data.columns[1],
+                            data: values,
+                            backgroundColor: "rgba(99, 102, 241, 0.7)",
+                            borderColor: "rgba(99, 102, 241, 1)",
+                            borderWidth: 1,
+                            borderRadius: 6
+                        }]
+                    },
+                    options: {
+                        plugins: { legend: { labels: { color: "#cbd5e1" } } },
+                        scales: {
+                            x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+                            y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }
+                        }
+                    }
+                });
+            }
+        }
+
+        async function runTextQuery() {
+            const dbName = dbSelect.value;
+            const q = questionInput.value.trim();
+            if (!dbName && !isAdminLoggedIn) { showStatus("Pehle upar se koi database select karein!", true); return; }
+            if (!q) return;
+            questionInput.value = "";
+            showStatus("Thinking & querying MySQL...");
+            const res = await fetch("/api/query", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question: q, db_name: dbName })
+            });
+            renderResult(await res.json());
+        }
+
+        askBtn.addEventListener("click", runTextQuery);
+        questionInput.addEventListener("keydown", (e) => { if (e.key === "Enter") runTextQuery(); });
+
+        micBtn.addEventListener("click", async () => {
+            if (!dbSelect.value && !isAdminLoggedIn) { showStatus("Pehle upar se koi database select karein!", true); return; }
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const blob = new Blob(audioChunks, { type: "audio/webm" });
+                        const formData = new FormData();
+                        formData.append("audio", blob, "recording.webm");
+                        formData.append("db_name", dbSelect.value);
+                        showStatus("Transcribing voice & running SQL...");
+                        const res = await fetch("/api/voice", { method: "POST", body: formData });
+                        renderResult(await res.json());
+                    };
+                    mediaRecorder.start();
+                    isRecording = true;
+                    micText.textContent = "Stop";
+                    micBtn.classList.add("animate-pulse");
+                    showStatus("Listening... Bolne ke baad Stop dabao.");
+                } catch (err) {
+                    showStatus("Mic permission denied ya mic nahi mila.", true);
+                }
+            } else {
+                mediaRecorder.stop();
+                isRecording = false;
+                micText.textContent = "Speak";
+                micBtn.classList.remove("animate-pulse");
+            }
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            loadDatabases();
+            checkAdminStatus();
+        });
+    </script>
+</body>
+</html>
